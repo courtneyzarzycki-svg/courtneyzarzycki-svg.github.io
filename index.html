@@ -271,7 +271,7 @@ input:checked+.toggle-slider:before{transform:translateX(20px)}
 </div>
 
 <script>
-var APP_VERSION="1.9";
+var APP_VERSION="2.0";
 var MEMBERS={
   mike:    {name:"Mike",    pin:"4444",color:"#22c55e",light:"#dcfce7",dark:"#15803d",initials:"M", admin:true,work:true},
   courtney:{name:"Courtney",pin:"3333",color:"#a855f7",light:"#f3e8ff",dark:"#7e22ce",initials:"Co",admin:true},
@@ -861,7 +861,7 @@ function openEventModal(id){
   html+="<div><div style='font-size:12px;font-weight:500;color:#6b7280;margin-bottom:4px'>Parent attending</div><select id='ev-parent' style='width:100%'>"+pOpts+"</select></div>";
   if(MEMBERS[currentUser]&&MEMBERS[currentUser].admin){html+="<div style='display:flex;align-items:center;gap:10px'><label class='toggle-wrap'><input type='checkbox' id='ev-show-work' "+(ev&&ev.showInWork?'checked':'')+"><span class='toggle-slider'></span></label><span style='font-size:13px'>Show in Mike's work calendar</span></div>";}
   if(workMode){var jobOpts="<option value=''>No job assigned</option>";(STATE.jobs||[]).forEach(function(j){jobOpts+="<option value='"+j.id+"'"+(ev&&ev.jobId===j.id?" selected":"")+" style='color:"+j.color+"'>"+j.name+"</option>";});html+="<div><div style='font-size:12px;font-weight:500;color:#6b7280;margin-bottom:4px'>Job</div><select id='ev-job' style='width:100%'>"+jobOpts+"</select></div>";}
-  html+="<div style='display:flex;gap:8px;margin-top:4px'><button class='btn btn-primary' style='flex:1' onclick='saveEvent()'>Save</button>"+(ev?"<button class='btn btn-danger' onclick=\"deleteEvent('"+ev.id+"')\">Delete</button>":"")+"<button class='btn btn-secondary' onclick=\"closeModal('event-modal')\">Cancel</button></div>";
+  html+="<div style='display:flex;gap:8px;margin-top:4px'><button class='btn btn-primary' style='flex:1' onclick='saveEvent()'>Save</button>"+(ev?(editOneOff?"<button class='btn btn-danger' onclick=\"deleteEventOccurrence('"+ev.id+"')\">Delete this one</button>":"<button class='btn btn-danger' onclick=\"deleteEvent('"+ev.id+"')\">"+(ev.repeat&&ev.repeat!=="none"?"Delete all":"Delete")+"</button>"):"")+"<button class='btn btn-secondary' onclick=\"closeModal('event-modal')\">Cancel</button></div>";
   document.getElementById("event-form").innerHTML=html;
   if(ev&&ev.location)renderLocPreview();renderTypeHint();
   renderNotifRows("ev-notif-rows",eventNotifList,"ev");
@@ -901,7 +901,21 @@ function saveEvent(){
   }
   save();closeModal("event-modal");renderCalendar();
 }
-function deleteEvent(id){confirmAction("Delete this event?",function(){STATE.events=STATE.events.filter(function(e){return e.id!==id;});STATE.events_work=(STATE.events_work||[]).filter(function(e){return e.id!==id;});STATE.lastModified=new Date().getTime();save();fbPush();closeModal("event-modal");renderCalendar();});}
+function deleteEvent(id){
+  var all=STATE.events.concat(STATE.events_work||[]);var found=all.filter(function(e){return e.id===id;})[0];
+  var msg=found&&found.repeat&&found.repeat!=="none"?"Delete ALL occurrences of this repeating event?":"Delete this event?";
+  confirmAction(msg,function(){editOneOff=false;editOneOffDate="";STATE.events=STATE.events.filter(function(e){return e.id!==id;});STATE.events_work=(STATE.events_work||[]).filter(function(e){return e.id!==id;});STATE.lastModified=new Date().getTime();save();fbPush();closeModal("event-modal");renderCalendar();});
+}
+function deleteEventOccurrence(id){
+  var skip=editOneOffDate||calSel;
+  confirmAction("Delete just this occurrence? The rest of the series stays.",function(){
+    [STATE.events,STATE.events_work||[]].forEach(function(list){
+      list.forEach(function(e,i){if(e.id===id){var exc=(e.exceptions||[]).slice();if(exc.indexOf(skip)<0)exc.push(skip);list[i]=Object.assign({},e,{exceptions:exc});}});
+    });
+    editOneOff=false;editOneOffDate="";
+    STATE.lastModified=new Date().getTime();save();fbPush();closeModal("event-modal");renderCalendar();
+  });
+}
 
 // ── TASKS ────────────────────────────────────────────────────────────────
 function openGiveReward(kid){
@@ -1627,7 +1641,7 @@ function openReminderModal(id){
     +custHtml
     +"<div><div style='font-size:12px;font-weight:500;color:#6b7280;margin-bottom:6px'>Notifications</div><div id='rem-notif-rows'></div></div>"
     +(isPartner?"<div style='display:flex;align-items:center;gap:10px'><label class='toggle-wrap'><input type='checkbox' id='rem-share' "+(r&&r.sharedWithPartner?"checked":"")+" ><span class='toggle-slider'></span></label><span style='font-size:13px'>Share with "+partnerName+"</span></div>":"")+(isChild2?"<div style='margin-top:8px'><div style='font-size:12px;font-weight:500;color:#6b7280;margin-bottom:8px'>Share with parent</div><div style='display:flex;flex-direction:column;gap:8px'><label style='display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer'><input type='checkbox' id='rem-share-mike' "+(r&&r.shareWithMike?"checked":"")+" style='width:18px;height:18px'>Mike</label><label style='display:flex;align-items:center;gap:10px;font-size:14px;cursor:pointer'><input type='checkbox' id='rem-share-courtney' "+(r&&r.shareWithCourtney?"checked":"")+" style='width:18px;height:18px'>Courtney</label></div></div>":"")
-    +"<div style='display:flex;gap:8px;margin-top:4px'><button class='btn btn-primary' style='flex:1' onclick='saveReminder()'>Save</button>"+(r?"<button class='btn btn-danger' onclick=\"deleteReminder('"+r.id+"')\">Delete</button>":"")+"<button class='btn btn-secondary' onclick=\"closeModal('reminder-modal')\">Cancel</button></div>";
+    +"<div style='display:flex;gap:8px;margin-top:4px'><button class='btn btn-primary' style='flex:1' onclick='saveReminder()'>Save</button>"+(r?(editOneOff?"<button class='btn btn-danger' onclick=\"deleteReminderOccurrence('"+r.id+"')\">Delete this one</button>":"<button class='btn btn-danger' onclick=\"deleteReminder('"+r.id+"')\">"+(r.repeat&&r.repeat!=="none"?"Delete all":"Delete")+"</button>"):"")+"<button class='btn btn-secondary' onclick=\"closeModal('reminder-modal')\">Cancel</button></div>";
   document.getElementById("reminder-form").innerHTML=html;
   // Wire up custom repeat toggle
   var remRepSel=document.getElementById("rem-repeat");
@@ -1673,7 +1687,19 @@ function saveReminder(){
   else{rList.push(r);}
   save();closeModal("reminder-modal");renderReminders();
 }
-function deleteReminder(id){confirmAction("Delete this reminder?",function(){STATE.reminders=STATE.reminders.filter(function(x){return x.id!==id;});STATE.reminders_work=(STATE.reminders_work||[]).filter(function(x){return x.id!==id;});save();closeModal("reminder-modal");renderReminders();});}
+function deleteReminder(id){
+  var all=STATE.reminders.concat(STATE.reminders_work||[]);var found=all.filter(function(x){return x.id===id;})[0];
+  var msg=found&&found.repeat&&found.repeat!=="none"?"Delete ALL occurrences of this repeating reminder?":"Delete this reminder?";
+  confirmAction(msg,function(){editOneOff=false;STATE.reminders=STATE.reminders.filter(function(x){return x.id!==id;});STATE.reminders_work=(STATE.reminders_work||[]).filter(function(x){return x.id!==id;});save();closeModal("reminder-modal");renderReminders();});
+}
+function deleteReminderOccurrence(id){
+  confirmAction("Delete just this occurrence? The reminder moves on to its next date.",function(){
+    [STATE.reminders,STATE.reminders_work||[]].forEach(function(list){
+      list.forEach(function(x,i){if(x.id===id){list[i]=Object.assign({},x,{date:nextRemDate(x)});}});
+    });
+    editOneOff=false;save();closeModal("reminder-modal");renderReminders();
+  });
+}
 
 // ── NOTIFICATIONS ────────────────────────────────────────────────────────
 
